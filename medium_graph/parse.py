@@ -1,17 +1,27 @@
-from model import MPNNs
+from pathlib import Path
+
+from model import MPNNs, MLP
+
+BASE_DIR = Path(__file__).resolve().parent
+DEFAULT_DATA_DIR = BASE_DIR / "data"
 
 def parse_method(args, n, c, d, device):
-    
-    model = MPNNs(d, args.hidden_channels, c, local_layers=args.local_layers, dropout=args.dropout, 
-    heads=args.num_heads, pre_ln=args.pre_ln, pre_linear=args.pre_linear, res=args.res, ln=args.ln, bn=args.bn, jk=args.jk, gnn = args.gnn).to(device)
-    
+    if args.gnn == 'mlp':
+        model = MLP(d, args.hidden_channels, c, local_layers=args.local_layers,
+                     dropout=args.dropout, ln=args.ln, bn=args.bn,
+                     res=args.res).to(device)
+    else:
+        model = MPNNs(d, args.hidden_channels, c, local_layers=args.local_layers,
+                       dropout=args.dropout, heads=args.num_heads, pre_ln=args.pre_ln,
+                       pre_linear=args.pre_linear, res=args.res, ln=args.ln,
+                       bn=args.bn, jk=args.jk, gnn=args.gnn).to(device)
     return model
         
 
 def parser_add_main_args(parser):
     # dataset and evaluation
     parser.add_argument('--dataset', type=str, default='roman-empire')
-    parser.add_argument('--data_dir', type=str, default='./data/')
+    parser.add_argument('--data_dir', type=str, default=str(DEFAULT_DATA_DIR))
     parser.add_argument('--device', type=int, default=0,
                         help='which gpu to use if any (default: 0)')
     parser.add_argument('--seed', type=int, default=42)
@@ -55,6 +65,24 @@ def parser_add_main_args(parser):
     parser.add_argument('--lr', type=float, default=0.001)
     parser.add_argument('--weight_decay', type=float, default=5e-4)
     parser.add_argument('--dropout', type=float, default=0.5)
+    # entropy regularization
+    parser.add_argument('--lambda_u', type=float, default=0.0,
+                        help='entropy weight on unlabeled nodes')
+    parser.add_argument('--lambda_t', type=float, default=0.0,
+                        help='entropy weight on labeled (train) nodes')
+    parser.add_argument('--tie_lambda_t', action='store_true',
+                        help='set lambda_t = -lambda_u')
+    parser.add_argument('--midpoint_offset', type=float, default=0.0,
+                        help='shift (lambda_u, lambda_t) midpoint by this amount '
+                             'while preserving spread; applied AFTER --tie_lambda_t')
+    parser.add_argument('--warmup_frac', type=float, default=0.0,
+                        help='fraction of epochs to linearly ramp entropy reg (0=off)')
+    parser.add_argument('--tsallis_q', type=float, default=1.0,
+                        help='Tsallis entropy parameter (1=Shannon, 2+=heavier tails)')
+    parser.add_argument('--mi-max', type=float, default=0.0,
+                        help='MI class-balance weight: subtract mi_max * H(Y_marginal) (0=off, 1=standard MI)')
+    parser.add_argument('--lambda_val', type=float, default=None,
+                        help='entropy weight on val nodes (default: same as --lambda_u)')
     # display and utility
     parser.add_argument('--display_step', type=int,
                         default=100, help='how often to print')
